@@ -5,3 +5,5 @@ node_modules/
 .angular/
 dist/
 .DS_Store
+.env
+prueba-contenedores/

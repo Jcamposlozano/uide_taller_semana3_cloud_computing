@@ -1,5 +1,7 @@
 # Iris Lab · Semana 3
 
+[Índice para preparar la guía docente](GUIA-DOCENTE.md) · [Despliegue en AWS](soporte/aws/README.md)
+
 Tres aplicaciones independientes para estudiar cómo cambia la capacidad de respuesta del servicio de IA mientras se entrena una nueva versión.
 
 | Aplicación y guía | Puerto local | Responsabilidad |
@@ -10,15 +12,17 @@ Tres aplicaciones independientes para estudiar cómo cambia la capacidad de resp
 
 ## Inicio rápido
 
-En macOS o Linux instala Node 22.23 con npm y Python 3.11. En la raíz del taller ejecuta `bash iniciar.sh`. El primer arranque descarga dependencias. Abre http://127.0.0.1:8410 cuando los tres procesos estén listos. Ctrl+C detiene el conjunto. El lanzador utiliza exclusivamente almacenamiento local.
+En macOS o Linux instala Node 22.23 con npm y Docker con Compose v2 o posterior. Abre Docker Desktop o inicia Docker Engine. Python 3 solo es necesario en el equipo para las pruebas auxiliares o el despliegue AWS. En la raíz del taller ejecuta `bash iniciar.sh`. El primer arranque construye ambas imágenes de Python 3.11 e instala las dependencias de Angular. Abre http://127.0.0.1:8410 cuando los tres procesos estén listos. Ctrl+C detiene el conjunto. El lanzador utiliza exclusivamente almacenamiento local.
 
 Para ver los procesos por separado abre tres terminales desde la raíz y ejecuta una línea en cada una en lugar del lanzador.
 
 ```bash
 bash 01-frontend/iniciar.sh
-bash 02-backend-entrenamiento/iniciar.sh
-WORKERS=2 bash 03-backend-prediccion/iniciar.sh
+(mkdir -p soporte/artifacts && cd 02-backend-entrenamiento && IRIS_UID=$(id -u) IRIS_GID=$(id -g) docker compose up --build)
+(cd 03-backend-prediccion && WORKERS=2 docker compose up --build)
 ```
+
+El lanzador y el modo manual son alternativas. Si ya tienes procesos Python en 8411 o 8412, detenlos antes de iniciar Docker. Para detener cada servicio en modo manual pulsa Ctrl+C y ejecuta `docker compose down` en la carpeta correspondiente. Los archivos del taller permanecen en disco.
 
 Si descargas los ZIP separados, extrae las tres carpetas como hermanas. Con el catálogo vacío pulsa Entrenar modelos antes de predecir. En el ZIP completo se incluye una ejecución de ejemplo.
 

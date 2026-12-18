@@ -10,9 +10,12 @@ import storage
 
 
 class TrainingTest(unittest.TestCase):
+    """Comprueba el contrato de la API con un bucket en memoria de Moto."""
     @mock_aws
     @patch.object(storage, "BUCKET", "iris-test")
     def test_publish(self):
+        """Simula un entrenamiento ocupado y verifica 11 candidatos, el ganador y el CSV."""
+        # Descartar cualquier cliente previo antes de solicitar el cliente interceptado por Moto.
         storage.s3.cache_clear()
         s3 = storage.s3()
         s3.create_bucket(Bucket=storage.BUCKET)

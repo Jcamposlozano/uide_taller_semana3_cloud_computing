@@ -17,6 +17,7 @@
   <div class="panel">
     <div class="row">
       <h2>Entrenamiento secuencial</h2>
+      <!-- Actualizar consulta el catálogo. Entrenar crea una nueva versión. -->
       <button (click)="refresh()" [disabled]="pending() || loading()">
         Actualizar
       </button>
@@ -67,6 +68,7 @@
     } } }
   </div>
   <div class="grid">
+    <!-- ngForm valida las cuatro medidas antes de llamar a predict(). -->
     <form #form="ngForm" (ngSubmit)="predict(form)">
       <div class="row">
         <h2>Medidas de la flor</h2>
@@ -130,6 +132,7 @@
         {{ loading() ? 'Analizando…' : 'Predecir especie' }}
       </button>
     </form>
+    <!-- El resultado incluye el worker para que el alumno pueda observar el reparto. -->
     <section aria-live="polite">
       <div class="art"><img src="iris.svg" alt="" /></div>
       <div class="output">
@@ -148,6 +151,7 @@
     </section>
   </div>
 </main>
+<!-- Seleccionar una entrada recupera las medidas sin lanzar otra solicitud. -->
 <dialog #log aria-labelledby="history">
   <div class="row">
     <h2 id="history">Historial de predicciones</h2>

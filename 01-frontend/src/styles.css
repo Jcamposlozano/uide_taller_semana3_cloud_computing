@@ -92,6 +92,7 @@ p {
   margin-top: 10px;
   font-size: 17px;
 }
+/* Vista principal. El formulario y la respuesta ocupan dos columnas en escritorio. */
 .grid {
   display: grid;
   grid-template-columns: 1.22fr 1fr;
@@ -247,6 +248,7 @@ dialog::backdrop {
   text-align: left;
   font-weight: 400;
 }
+/* En pantallas pequeñas se muestra el resultado debajo de las medidas. */
 @media (max-width: 800px) {
   .grid {
     grid-template-columns: 1fr;

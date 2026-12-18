@@ -1,0 +1,9 @@
+# Compose incorpora este archivo automáticamente en desarrollo local.
+services:
+  prediccion:
+    # Usar el UID y GID de quien ejecuta iniciar.sh para acceder al directorio del equipo.
+    user: "${IRIS_UID:-1000}:${IRIS_GID:-1000}"
+    # ro permite consultar los artefactos sin modificar los datos del entrenador.
+    # IRIS_DIR a la izquierda es la ruta del host. /data es la ruta dentro del contenedor.
+    volumes:
+      - "${IRIS_DIR:-../soporte/artifacts}:/data:ro"

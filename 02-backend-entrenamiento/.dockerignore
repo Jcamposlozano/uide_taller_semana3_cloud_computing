@@ -1,0 +1,7 @@
+# Lista de inclusión. Evita enviar .venv, credenciales, cachés y datos al constructor.
+*
+!Dockerfile
+!requirements.txt
+!app.py
+!storage.py
+!pipeline.py

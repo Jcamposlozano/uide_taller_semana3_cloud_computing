@@ -12,9 +12,12 @@ import storage
 
 
 class PredictionTest(unittest.TestCase):
+    """Comprueba el contrato de la API con un bucket en memoria de Moto."""
     @mock_aws
     @patch.object(storage, "BUCKET", "iris-test")
     def test_read(self):
+        """Prueba el catálogo vacío, una predicción determinista y dos entradas inválidas."""
+        # Descartar cualquier cliente previo antes de solicitar el cliente interceptado por Moto.
         storage.s3.cache_clear()
         s3 = storage.s3()
         s3.create_bucket(Bucket=storage.BUCKET)

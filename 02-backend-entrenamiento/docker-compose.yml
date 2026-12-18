@@ -1,0 +1,28 @@
+# Proyecto independiente. En local se combina con docker-compose.override.yml.
+# En EC2 se especifica solo este archivo mediante -f y se carga la imagen desde S3.
+name: iris-entrenamiento
+services:
+  entrenamiento:
+    # La etiqueta identifica una versión de software. El ID de entrenamiento identifica los datos.
+    image: iris-entrenamiento:${IRIS_TAG:-local}
+    # En local se construye desde el Dockerfile de esta carpeta. En EC2 se usa --no-build.
+    build: .
+    # Reiniciar tras una caída o reinicio del motor, salvo que se haya detenido manualmente.
+    restart: unless-stopped
+    # Dirección del host, puerto publicado y puerto del contenedor, en ese orden.
+    # En EC2 se publica 8000 y el grupo de seguridad limita el acceso al ALB.
+    ports:
+      - "${IRIS_BIND:-127.0.0.1}:${IRIS_PORT:-8411}:8000"
+    # Un bucket vacío selecciona el disco compartido. En AWS boto3 usa el rol de la EC2.
+    environment:
+      IRIS_BUCKET: "${IRIS_BUCKET:-}"
+      AWS_DEFAULT_REGION: "${AWS_DEFAULT_REGION:-us-east-1}"
+    # Proteger el sistema de archivos de la imagen. /tmp es temporal y el montaje
+    # independiente de /data tiene los permisos definidos en el archivo local.
+    read_only: true
+    tmpfs:
+      - /tmp
+    # La API no necesita capacidades Linux adicionales ni elevar privilegios.
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true

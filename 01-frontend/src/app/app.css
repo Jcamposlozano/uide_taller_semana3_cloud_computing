@@ -1,3 +1,4 @@
+/* Panel de entrenamiento. Los selectores pueden pasar a otra fila en pantallas estrechas. */
 .panel {
   margin: 24px 0;
   background: white;
@@ -51,6 +52,7 @@ a {
   margin-top: 14px;
   color: #514877;
 }
+/* Los identificadores de versión y de worker pueden superar el ancho del historial. */
 .entry,
 .output p {
   overflow-wrap: anywhere;

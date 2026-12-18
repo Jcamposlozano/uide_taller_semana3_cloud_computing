@@ -23,8 +23,8 @@ CloudFront conserva los cuerpos JSON y desactiva la caché de las APIs. Los grup
 
 ## Preparación
 
-- Ejecuta los comandos desde la raíz del taller. Necesitas AWS CLI v2, Python 3, Node 22.23, npm, zip y curl. Usa un perfil con permisos de CloudFormation, IAM y creación de roles de servicio, S3, CloudFront y orígenes VPC, SSM, EC2, Auto Scaling y ELB.
-- Usa una región con soporte de orígenes VPC y una VPC con Internet Gateway adjunto. En dos zonas distintas selecciona dos subredes privadas con IPv4 libres para el ALB y el origen VPC. Para las EC2 usa dos subredes públicas de esas mismas zonas con salida a Internet para instalar dependencias. Las EC2 aceptan tráfico de aplicación únicamente desde el ALB.
+- Ejecuta los comandos desde la raíz del taller. Necesitas AWS CLI v2, Python 3, Node 22.23, npm, Docker con Buildx y Compose, gzip, zip y curl. Docker debe estar activo y poder construir para linux/amd64. En Apple Silicon usa Docker Desktop con emulación x86 habilitada. Usa un perfil con permisos de CloudFormation, IAM y creación de roles de servicio, S3, CloudFront y orígenes VPC, SSM, EC2, Auto Scaling y ELB.
+- Usa una región con soporte de orígenes VPC y una VPC con Internet Gateway adjunto. En dos zonas distintas selecciona dos subredes privadas con IPv4 libres para el ALB y el origen VPC. Para las EC2 usa dos subredes públicas de esas mismas zonas con salida a Internet para instalar Docker, descargar Compose desde GitHub y obtener los paquetes desde S3. Las EC2 aceptan tráfico de aplicación únicamente desde el ALB.
 - Reemplaza los identificadores y la IP de ejemplo por los reales. Usa la IPv4 pública de salida del equipo que ejecuta el despliegue y las comprobaciones. El script localiza la lista administrada de prefijos IPv4 de CloudFront para el grupo de seguridad del ALB.
 
 ## Creación inicial con costo
@@ -41,6 +41,36 @@ bash soporte/aws/deploy.sh
 El script crea la pila iris-semana3 en una instalación nueva. No migra una pila existente. Sube Train.zip y Predict.zip al bucket de modelos, crea el bucket web con bloqueo de acceso público, publica los archivos compilados y verifica la portada, la salud de ambos grupos y el catálogo. Los modelos locales quedan en el equipo. Accede a la salida URL, pulsa Entrenar modelos, elige KNN, solicita una predicción y descarga el CSV.
 
 Se provisionan tres EC2 t3.small iniciales y hasta cinco en total. La política de inferencia sigue un objetivo de 60 % de CPU. También pueden facturarse el ALB, IPv4, almacenamiento, CloudFront, invalidaciones y tráfico. La validación local de la plantilla no sustituye un despliegue en la cuenta.
+
+## Docker en EC2 · cambios respecto a la guía PDF de diciembre
+
+**Secciones 4 y 5.** Comprueba `docker info`, `docker compose version` y `docker buildx version`. El lanzador local `bash iniciar.sh` construye los dos contenedores. Python 3.11 ya viene en las imágenes. Los scripts Python nativos siguen disponibles como alternativa.
+
+**Secciones 8.2 y 8.3.** El comando sigue siendo `bash soporte/aws/deploy.sh`. Antes de crear recursos, empaquetar.sh construye las imágenes Linux AMD64 con una etiqueta común por despliegue. Cada ZIP contiene solo docker-compose.yml e image.tar.gz. La subida de imágenes requiere más ancho de banda que la de los antiguos ZIP de código. El bucket de artefactos guarda esos paquetes bajo release/ID. Usa estos comandos para probar solo el empaquetado local.
+
+```bash
+dest=$(mktemp -d)
+bash soporte/aws/empaquetar.sh "$dest" ensayo
+unzip -l "$dest/Train.zip"
+unzip -l "$dest/Predict.zip"
+```
+
+El arranque de cada EC2 instala Docker y el complemento Compose 2.39.4 con verificación SHA-256. Descarga el ZIP de su función, carga la imagen con docker load y ejecuta Compose desde /opt/iris con --no-build. El archivo .env contiene la etiqueta, región, bucket y puerto. No contiene claves. Cada contenedor accede a S3 mediante el rol de su EC2. Se exige IMDSv2 con límite de dos saltos para el puente de Docker. El servicio Docker arranca al reiniciar la instancia y Compose configura restart: unless-stopped.
+
+**Sección 9.2 y diagnóstico.** En una instancia con acceso administrativo autorizado sustituye las consultas a iris.service por los comandos siguientes. No se necesita exponer el puerto de Docker ni habilitar SSH público.
+
+```bash
+sudo systemctl status docker
+cd /opt/iris
+sudo docker compose ps
+sudo docker compose logs --tail 80
+curl -fsS http://127.0.0.1:8000/health
+sudo tail -80 /var/log/cloud-init-output.log
+```
+
+**Sección 10.** El identificador de worker combina hostname del contenedor y PID. Con un contenedor por instancia permite distinguir réplicas durante la prueba. Una recreación cambia el identificador. Usa el grupo de destino del ALB para comprobar las instancias.
+
+[Instalación de Compose](https://docs.docker.com/compose/install/linux/) · [Metadatos de instancia en contenedores](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-options.html)
 
 ## Actualizar únicamente Angular
 

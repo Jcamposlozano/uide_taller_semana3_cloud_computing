@@ -2,7 +2,26 @@
 
 Recibe una orden, ajusta los clasificadores en secuencia y publica una versión completa. Funciona sin Angular ni el proceso de predicción.
 
-## Ejecutar desde esta carpeta
+## Ejecución con Docker Compose
+
+Desde esta carpeta con Docker Desktop o Docker Engine y Compose v2 o posterior, ejecuta lo siguiente. En Linux y macOS el UID del usuario evita problemas de permisos en el volumen local.
+
+```bash
+mkdir -p ../soporte/artifacts
+export IRIS_UID=$(id -u) IRIS_GID=$(id -g)
+docker compose up --build -d --wait
+docker compose ps
+docker compose logs --tail 30
+```
+
+El puerto 8411 del equipo apunta al 8000 del contenedor. Hay un único worker y un único entrenamiento simultáneo. El volumen /data permite escritura. Prueba con `curl -X POST http://127.0.0.1:8411/train`.
+
+- Dockerfile instala las dependencias y define la comprobación de salud de /health. La aplicación corre sin privilegios de administrador.
+- docker-compose.yml configura el servicio. docker-compose.override.yml añade automáticamente la carpeta local compartida. IRIS_DIR permite seleccionar otra ruta absoluta en el equipo.
+- En EC2 se utiliza solo docker-compose.yml con IRIS_BUCKET y AWS_DEFAULT_REGION. El rol de instancia proporciona las credenciales. El ALB conecta al puerto 8000.
+- Para detener el servicio ejecuta `docker compose down`. Los modelos permanecen en la carpeta compartida. No ejecutes la alternativa Python en el mismo puerto mientras el contenedor siga activo.
+
+## Alternativa con Python y contrato HTTP
 
 Con Python 3.11 en macOS o Linux, abre una terminal y ejecuta `bash iniciar.sh`. La primera vez se crea .venv y se instalan las dependencias. En otra terminal usa [Swagger](http://127.0.0.1:8411/docs) o los siguientes comandos.
 

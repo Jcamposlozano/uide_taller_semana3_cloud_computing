@@ -2,7 +2,26 @@
 
 Clasifica flores con modelos ya publicados. app.py valida medidas, selecciona versiones y ejecuta la inferencia. storage.py consulta el catálogo y lee archivos. Cada worker conserva hasta 24 modelos y 32 manifiestos en memoria.
 
-## Arranque y contrato HTTP
+## Ejecución con Docker Compose
+
+Desde esta carpeta con Docker Desktop o Docker Engine y Compose v2 o posterior, ejecuta lo siguiente. En Linux y macOS el UID del usuario evita problemas de permisos en el volumen local.
+
+```bash
+mkdir -p ../soporte/artifacts
+export IRIS_UID=$(id -u) IRIS_GID=$(id -g)
+docker compose up --build -d --wait
+docker compose ps
+docker compose logs --tail 30
+```
+
+El puerto 8412 del equipo apunta al 8000 del contenedor. /data es de solo lectura. Prueba con `curl http://127.0.0.1:8412/runs`. Cambia la concurrencia con `WORKERS=4 docker compose up -d --wait` y restaura el valor con `WORKERS=2 docker compose up -d --wait`. El identificador worker contiene el hostname del contenedor y el PID de Uvicorn.
+
+- Dockerfile instala las dependencias y define la comprobación de salud de /health. La aplicación corre sin privilegios de administrador.
+- docker-compose.yml configura el servicio. docker-compose.override.yml añade automáticamente la carpeta local compartida. IRIS_DIR permite seleccionar otra ruta absoluta en el equipo.
+- En EC2 se utiliza solo docker-compose.yml con IRIS_BUCKET y AWS_DEFAULT_REGION. El rol de instancia proporciona las credenciales. El ALB conecta al puerto 8000.
+- Para detener el servicio ejecuta `docker compose down`. Los modelos permanecen en la carpeta compartida. No ejecutes la alternativa Python en el mismo puerto mientras el contenedor siga activo.
+
+## Alternativa con Python y contrato HTTP
 
 Desde esta carpeta, con Python 3.11, ejecuta `WORKERS=2 bash iniciar.sh`. Se instala el entorno .venv en el primer arranque. Abre [Swagger](http://127.0.0.1:8412/docs).
 
