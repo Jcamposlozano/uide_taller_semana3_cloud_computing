@@ -1,0 +1,6 @@
+{
+  "/train": {"target":"http://127.0.0.1:8411"},
+  "/predict": {"target":"http://127.0.0.1:8412"},
+  "/runs": {"target":"http://127.0.0.1:8412"},
+  "/runs/**": {"target":"http://127.0.0.1:8412"}
+}

@@ -1,0 +1,765 @@
+{
+  "Parameters": {
+    "Vpc": {
+      "Type": "AWS::EC2::VPC::Id"
+    },
+    "Subnets": {
+      "Type": "List<AWS::EC2::Subnet::Id>"
+    },
+    "PrivateSubnets": {
+      "Type": "List<AWS::EC2::Subnet::Id>"
+    },
+    "PrefixList": {
+      "Type": "String"
+    },
+    "Bucket": {
+      "Type": "String"
+    },
+    "Key": {
+      "Type": "String"
+    },
+    "Classroom": {
+      "Type": "String",
+      "AllowedPattern": "(?:[0-9]{1,3}\\.){3}[0-9]{1,3}/32"
+    },
+    "Image": {
+      "Type": "AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>",
+      "Default": "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
+    }
+  },
+  "Resources": {
+    "Front": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Iris classroom",
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "SecurityGroupIngress": [
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 80,
+            "ToPort": 80,
+            "SourcePrefixListId": {
+              "Ref": "PrefixList"
+            }
+          }
+        ]
+      }
+    },
+    "Nodes": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "ALB only",
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "SecurityGroupIngress": [
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 8000,
+            "ToPort": 8000,
+            "SourceSecurityGroupId": {
+              "Fn::GetAtt": [
+                "Front",
+                "GroupId"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "ALB": {
+      "Type": "AWS::ElasticLoadBalancingV2::LoadBalancer",
+      "Properties": {
+        "Type": "application",
+        "Scheme": "internal",
+        "Subnets": {
+          "Ref": "PrivateSubnets"
+        },
+        "SecurityGroups": [
+          {
+            "Fn::GetAtt": [
+              "Front",
+              "GroupId"
+            ]
+          }
+        ],
+        "LoadBalancerAttributes": [
+          {
+            "Key": "idle_timeout.timeout_seconds",
+            "Value": "120"
+          }
+        ]
+      }
+    },
+    "TrainRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "Service": "ec2.amazonaws.com"
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "Artifacts",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "s3:GetObject",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:s3:::${Bucket}/${Key}/Train.zip"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "s3:PutObject",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:s3:::${Bucket}/runs/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:s3:::${Bucket}/published/*"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "TrainProfile": {
+      "Type": "AWS::IAM::InstanceProfile",
+      "Properties": {
+        "Roles": [
+          {
+            "Ref": "TrainRole"
+          }
+        ]
+      }
+    },
+    "TrainTarget": {
+      "Type": "AWS::ElasticLoadBalancingV2::TargetGroup",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "Protocol": "HTTP",
+        "Port": 8000,
+        "HealthCheckPath": "/health",
+        "HealthyThresholdCount": 2,
+        "HealthCheckIntervalSeconds": 15,
+        "TargetGroupAttributes": [
+          {
+            "Key": "deregistration_delay.timeout_seconds",
+            "Value": "15"
+          }
+        ]
+      }
+    },
+    "TrainLaunch": {
+      "Type": "AWS::EC2::LaunchTemplate",
+      "Properties": {
+        "LaunchTemplateData": {
+          "ImageId": {
+            "Ref": "Image"
+          },
+          "InstanceType": "t3.small",
+          "IamInstanceProfile": {
+            "Name": {
+              "Ref": "TrainProfile"
+            }
+          },
+          "NetworkInterfaces": [
+            {
+              "DeviceIndex": 0,
+              "AssociatePublicIpAddress": true,
+              "Groups": [
+                {
+                  "Fn::GetAtt": [
+                    "Nodes",
+                    "GroupId"
+                  ]
+                }
+              ]
+            }
+          ],
+          "MetadataOptions": {
+            "HttpTokens": "required"
+          },
+          "UserData": {
+            "Fn::Base64": {
+              "Fn::Sub": "#!/bin/bash\nset -euxo pipefail\ndnf install -y python3.11 python3.11-pip unzip\nmkdir -p /opt/iris\ncd /opt/iris\naws s3 cp s3://${Bucket}/${Key}/Train.zip release.zip --region ${AWS::Region}\nunzip -o release.zip\npython3.11 -m venv venv\nvenv/bin/pip install -r requirements.txt\ncat >/etc/systemd/system/iris.service <<'UNIT'\n[Unit]\nAfter=network-online.target\n[Service]\nUser=ec2-user\nWorkingDirectory=/opt/iris\nEnvironment=IRIS_BUCKET=${Bucket} AWS_DEFAULT_REGION=${AWS::Region} OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1\nExecStart=/opt/iris/venv/bin/uvicorn app:app --workers 1 --host 0.0.0.0 --port 8000\nRestart=always\nRestartSec=5\n[Install]\nWantedBy=multi-user.target\nUNIT\nsystemctl daemon-reload\nsystemctl enable --now iris\n"
+            }
+          }
+        }
+      }
+    },
+    "TrainGroup": {
+      "Type": "AWS::AutoScaling::AutoScalingGroup",
+      "Properties": {
+        "MinSize": "1",
+        "MaxSize": "1",
+        "HealthCheckType": "ELB",
+        "HealthCheckGracePeriod": 600,
+        "VPCZoneIdentifier": {
+          "Ref": "Subnets"
+        },
+        "LaunchTemplate": {
+          "LaunchTemplateId": {
+            "Ref": "TrainLaunch"
+          },
+          "Version": {
+            "Fn::GetAtt": [
+              "TrainLaunch",
+              "LatestVersionNumber"
+            ]
+          }
+        },
+        "TargetGroupARNs": [
+          {
+            "Ref": "TrainTarget"
+          }
+        ]
+      },
+      "DependsOn": "TrainRoute"
+    },
+    "PredictRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "Service": "ec2.amazonaws.com"
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "Artifacts",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "s3:GetObject",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:s3:::${Bucket}/${Key}/Predict.zip"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "s3:GetObject",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:s3:::${Bucket}/runs/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:s3:::${Bucket}/published/*"
+                    }
+                  ]
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "s3:ListBucket",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:s3:::${Bucket}"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "s3:prefix": "published/"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "PredictProfile": {
+      "Type": "AWS::IAM::InstanceProfile",
+      "Properties": {
+        "Roles": [
+          {
+            "Ref": "PredictRole"
+          }
+        ]
+      }
+    },
+    "PredictTarget": {
+      "Type": "AWS::ElasticLoadBalancingV2::TargetGroup",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "Protocol": "HTTP",
+        "Port": 8000,
+        "HealthCheckPath": "/health",
+        "HealthyThresholdCount": 2,
+        "HealthCheckIntervalSeconds": 15,
+        "TargetGroupAttributes": [
+          {
+            "Key": "deregistration_delay.timeout_seconds",
+            "Value": "15"
+          }
+        ]
+      }
+    },
+    "PredictLaunch": {
+      "Type": "AWS::EC2::LaunchTemplate",
+      "Properties": {
+        "LaunchTemplateData": {
+          "ImageId": {
+            "Ref": "Image"
+          },
+          "InstanceType": "t3.small",
+          "IamInstanceProfile": {
+            "Name": {
+              "Ref": "PredictProfile"
+            }
+          },
+          "NetworkInterfaces": [
+            {
+              "DeviceIndex": 0,
+              "AssociatePublicIpAddress": true,
+              "Groups": [
+                {
+                  "Fn::GetAtt": [
+                    "Nodes",
+                    "GroupId"
+                  ]
+                }
+              ]
+            }
+          ],
+          "MetadataOptions": {
+            "HttpTokens": "required"
+          },
+          "UserData": {
+            "Fn::Base64": {
+              "Fn::Sub": "#!/bin/bash\nset -euxo pipefail\ndnf install -y python3.11 python3.11-pip unzip\nmkdir -p /opt/iris\ncd /opt/iris\naws s3 cp s3://${Bucket}/${Key}/Predict.zip release.zip --region ${AWS::Region}\nunzip -o release.zip\npython3.11 -m venv venv\nvenv/bin/pip install -r requirements.txt\ncat >/etc/systemd/system/iris.service <<'UNIT'\n[Unit]\nAfter=network-online.target\n[Service]\nUser=ec2-user\nWorkingDirectory=/opt/iris\nEnvironment=IRIS_BUCKET=${Bucket} AWS_DEFAULT_REGION=${AWS::Region} OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1\nExecStart=/opt/iris/venv/bin/uvicorn app:app --workers 2 --host 0.0.0.0 --port 8000\nRestart=always\nRestartSec=5\n[Install]\nWantedBy=multi-user.target\nUNIT\nsystemctl daemon-reload\nsystemctl enable --now iris\n"
+            }
+          }
+        }
+      }
+    },
+    "PredictGroup": {
+      "Type": "AWS::AutoScaling::AutoScalingGroup",
+      "Properties": {
+        "MinSize": "2",
+        "MaxSize": "4",
+        "HealthCheckType": "ELB",
+        "HealthCheckGracePeriod": 600,
+        "VPCZoneIdentifier": {
+          "Ref": "Subnets"
+        },
+        "LaunchTemplate": {
+          "LaunchTemplateId": {
+            "Ref": "PredictLaunch"
+          },
+          "Version": {
+            "Fn::GetAtt": [
+              "PredictLaunch",
+              "LatestVersionNumber"
+            ]
+          }
+        },
+        "TargetGroupARNs": [
+          {
+            "Ref": "PredictTarget"
+          }
+        ]
+      },
+      "DependsOn": "PredictRoute"
+    },
+    "Scale": {
+      "Type": "AWS::AutoScaling::ScalingPolicy",
+      "Properties": {
+        "AutoScalingGroupName": {
+          "Ref": "PredictGroup"
+        },
+        "PolicyType": "TargetTrackingScaling",
+        "TargetTrackingConfiguration": {
+          "TargetValue": 60,
+          "PredefinedMetricSpecification": {
+            "PredefinedMetricType": "ASGAverageCPUUtilization"
+          }
+        }
+      }
+    },
+    "Listener": {
+      "Type": "AWS::ElasticLoadBalancingV2::Listener",
+      "Properties": {
+        "LoadBalancerArn": {
+          "Ref": "ALB"
+        },
+        "Protocol": "HTTP",
+        "Port": 80,
+        "DefaultActions": [
+          {
+            "Type": "fixed-response",
+            "FixedResponseConfig": {
+              "StatusCode": "404"
+            }
+          }
+        ]
+      }
+    },
+    "PredictRoute": {
+      "Type": "AWS::ElasticLoadBalancingV2::ListenerRule",
+      "Properties": {
+        "ListenerArn": {
+          "Ref": "Listener"
+        },
+        "Priority": 2,
+        "Conditions": [
+          {
+            "Field": "path-pattern",
+            "Values": [
+              "/predict",
+              "/runs",
+              "/runs/*"
+            ]
+          }
+        ],
+        "Actions": [
+          {
+            "Type": "forward",
+            "TargetGroupArn": {
+              "Ref": "PredictTarget"
+            }
+          }
+        ]
+      }
+    },
+    "TrainRoute": {
+      "Type": "AWS::ElasticLoadBalancingV2::ListenerRule",
+      "Properties": {
+        "ListenerArn": {
+          "Ref": "Listener"
+        },
+        "Priority": 1,
+        "Conditions": [
+          {
+            "Field": "path-pattern",
+            "Values": [
+              "/train"
+            ]
+          }
+        ],
+        "Actions": [
+          {
+            "Type": "forward",
+            "TargetGroupArn": {
+              "Ref": "TrainTarget"
+            }
+          }
+        ]
+      }
+    },
+    "Site": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "IgnorePublicAcls": true,
+          "BlockPublicPolicy": true,
+          "RestrictPublicBuckets": true
+        },
+        "OwnershipControls": {
+          "Rules": [
+            {
+              "ObjectOwnership": "BucketOwnerEnforced"
+            }
+          ]
+        }
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "SiteAccess": {
+      "Type": "AWS::CloudFront::OriginAccessControl",
+      "Properties": {
+        "OriginAccessControlConfig": {
+          "Name": {
+            "Fn::Sub": "${AWS::StackName}-site"
+          },
+          "OriginAccessControlOriginType": "s3",
+          "SigningBehavior": "always",
+          "SigningProtocol": "sigv4"
+        }
+      }
+    },
+    "BackendOrigin": {
+      "Type": "AWS::CloudFront::VpcOrigin",
+      "Properties": {
+        "VpcOriginEndpointConfig": {
+          "Arn": {
+            "Ref": "ALB"
+          },
+          "Name": {
+            "Fn::Sub": "${AWS::StackName}-api"
+          },
+          "HTTPPort": 80,
+          "HTTPSPort": 443,
+          "OriginProtocolPolicy": "http-only",
+          "OriginSSLProtocols": [
+            "TLSv1.2"
+          ]
+        }
+      },
+      "DependsOn": [
+        "TrainRoute",
+        "PredictRoute"
+      ]
+    },
+    "ClassroomAccess": {
+      "Type": "AWS::CloudFront::Function",
+      "Properties": {
+        "AutoPublish": true,
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-classroom"
+        },
+        "FunctionConfig": {
+          "Comment": "Acceso del laboratorio por IPv4",
+          "Runtime": "cloudfront-js-2.0"
+        },
+        "FunctionCode": {
+          "Fn::Sub": "function handler(event) {\n  if (event.viewer.ip + '/32' !== '${Classroom}') {\n    return {statusCode: 403, statusDescription: 'Forbidden'};\n  }\n  return event.request;\n}"
+        }
+      }
+    },
+    "Distribution": {
+      "Type": "AWS::CloudFront::Distribution",
+      "Properties": {
+        "DistributionConfig": {
+          "Enabled": true,
+          "IPV6Enabled": false,
+          "DefaultRootObject": "index.html",
+          "Origins": [
+            {
+              "Id": "web",
+              "DomainName": {
+                "Fn::GetAtt": [
+                  "Site",
+                  "RegionalDomainName"
+                ]
+              },
+              "S3OriginConfig": {
+                "OriginAccessIdentity": ""
+              },
+              "OriginAccessControlId": {
+                "Ref": "SiteAccess"
+              }
+            },
+            {
+              "Id": "api",
+              "DomainName": {
+                "Fn::GetAtt": [
+                  "ALB",
+                  "DNSName"
+                ]
+              },
+              "ConnectionAttempts": 1,
+              "VpcOriginConfig": {
+                "VpcOriginId": {
+                  "Fn::GetAtt": [
+                    "BackendOrigin",
+                    "Id"
+                  ]
+                },
+                "OriginReadTimeout": 60
+              }
+            }
+          ],
+          "DefaultCacheBehavior": {
+            "ViewerProtocolPolicy": "redirect-to-https",
+            "FunctionAssociations": [
+              {
+                "EventType": "viewer-request",
+                "FunctionARN": {
+                  "Fn::GetAtt": [
+                    "ClassroomAccess",
+                    "FunctionARN"
+                  ]
+                }
+              }
+            ],
+            "TargetOriginId": "web",
+            "Compress": true,
+            "CachePolicyId": "658327ea-f89d-4fab-a63d-7e88639e58f6"
+          },
+          "CacheBehaviors": [
+            {
+              "ViewerProtocolPolicy": "redirect-to-https",
+              "FunctionAssociations": [
+                {
+                  "EventType": "viewer-request",
+                  "FunctionARN": {
+                    "Fn::GetAtt": [
+                      "ClassroomAccess",
+                      "FunctionARN"
+                    ]
+                  }
+                }
+              ],
+              "TargetOriginId": "api",
+              "CachePolicyId": "4135ea2d-6df8-44a3-9df3-4b5a84be39ad",
+              "OriginRequestPolicyId": "b689b0a8-53d0-40ab-baf2-68738e2966ac",
+              "PathPattern": "/train",
+              "AllowedMethods": [
+                "GET",
+                "HEAD",
+                "OPTIONS",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+              ]
+            },
+            {
+              "ViewerProtocolPolicy": "redirect-to-https",
+              "FunctionAssociations": [
+                {
+                  "EventType": "viewer-request",
+                  "FunctionARN": {
+                    "Fn::GetAtt": [
+                      "ClassroomAccess",
+                      "FunctionARN"
+                    ]
+                  }
+                }
+              ],
+              "TargetOriginId": "api",
+              "CachePolicyId": "4135ea2d-6df8-44a3-9df3-4b5a84be39ad",
+              "OriginRequestPolicyId": "b689b0a8-53d0-40ab-baf2-68738e2966ac",
+              "PathPattern": "/predict",
+              "AllowedMethods": [
+                "GET",
+                "HEAD",
+                "OPTIONS",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+              ]
+            },
+            {
+              "ViewerProtocolPolicy": "redirect-to-https",
+              "FunctionAssociations": [
+                {
+                  "EventType": "viewer-request",
+                  "FunctionARN": {
+                    "Fn::GetAtt": [
+                      "ClassroomAccess",
+                      "FunctionARN"
+                    ]
+                  }
+                }
+              ],
+              "TargetOriginId": "api",
+              "CachePolicyId": "4135ea2d-6df8-44a3-9df3-4b5a84be39ad",
+              "OriginRequestPolicyId": "b689b0a8-53d0-40ab-baf2-68738e2966ac",
+              "PathPattern": "/runs",
+              "AllowedMethods": [
+                "GET",
+                "HEAD"
+              ]
+            },
+            {
+              "ViewerProtocolPolicy": "redirect-to-https",
+              "FunctionAssociations": [
+                {
+                  "EventType": "viewer-request",
+                  "FunctionARN": {
+                    "Fn::GetAtt": [
+                      "ClassroomAccess",
+                      "FunctionARN"
+                    ]
+                  }
+                }
+              ],
+              "TargetOriginId": "api",
+              "CachePolicyId": "4135ea2d-6df8-44a3-9df3-4b5a84be39ad",
+              "OriginRequestPolicyId": "b689b0a8-53d0-40ab-baf2-68738e2966ac",
+              "PathPattern": "/runs/*",
+              "AllowedMethods": [
+                "GET",
+                "HEAD"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "SitePolicy": {
+      "Type": "AWS::S3::BucketPolicy",
+      "Properties": {
+        "Bucket": {
+          "Ref": "Site"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "cloudfront.amazonaws.com"
+              },
+              "Action": "s3:GetObject",
+              "Resource": {
+                "Fn::Sub": "${Site.Arn}/*"
+              },
+              "Condition": {
+                "StringEquals": {
+                  "AWS:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "URL": {
+      "Value": {
+        "Fn::Sub": "https://${Distribution.DomainName}"
+      }
+    },
+    "SiteBucket": {
+      "Value": {
+        "Ref": "Site"
+      }
+    },
+    "DistributionId": {
+      "Value": {
+        "Ref": "Distribution"
+      }
+    },
+    "ModelBucket": {
+      "Value": {
+        "Ref": "Bucket"
+      }
+    }
+  }
+}

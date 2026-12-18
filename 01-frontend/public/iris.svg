@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 400 360">
+<defs>
+ <linearGradient id="green"><stop stop-color="#234f50"/><stop offset=".48" stop-color="#72a584"/><stop offset="1" stop-color="#32655a"/></linearGradient>
+ <linearGradient id="blue" x2=".42" y2="1"><stop stop-color="#ccbbff"/><stop offset=".3" stop-color="#a487ff"/><stop offset=".7" stop-color="#7652df"/><stop offset="1" stop-color="#39217f"/></linearGradient>
+ <linearGradient id="fall" x2=".24" y2="1"><stop stop-color="#f6edff"/><stop offset=".35" stop-color="#b09aff"/><stop offset=".72" stop-color="#663acb"/><stop offset="1" stop-color="#442299"/></linearGradient>
+ <path id="star" d="M0-10Q1 0 9 0Q1 1 0 10Q-1 1-9 0Q-1 0 0-10" fill="#9e7cef"/>
+ <g id="petal">
+ <path fill="url(#blue)" d="M200 166C198 132 152 125 158 91Q146 76 164 65Q162 52 179 52Q196 28 212 45Q235 41 233 60Q252 66 241 85C249 110 211 119 200 166"/>
+ <path fill="#e5d7ff" opacity=".46" d="M200 160Q202 119 182 88Q174 65 197 47Q176 82 205 96Q222 109 200 160"/>
+ <path fill="none" stroke="#4f2caa" opacity=".37" d="M200 152Q202 119 173 84M202 143Q210 123 209 65M206 140Q216 110 229 85M195 145Q187 122 167 106"/>
+ </g>
+ <g id="lip">
+ <path fill="url(#fall)" d="M200 145C227 179 264 194 249 221Q253 241 233 240Q221 259 202 248Q178 262 167 242Q140 240 150 217C138 192 183 183 200 145"/>
+ <path fill="#e1ceff" d="M200 153Q191 180 163 200Q183 192 188 191L171 215L193 194L190 223L201 199L212 219L208 193L230 210L214 188L238 202Q211 176 200 153"/>
+ <path fill="none" stroke="#492299" opacity=".6" d="M196 165Q182 188 155 205M198 168Q190 193 166 220M199 184L182 230M201 186L201 236M202 179L220 231M202 168Q218 201 239 215M204 166Q222 191 242 199"/>
+ <path fill="#ffc558" d="M200 151Q182 184 200 199Q215 186 200 151"/>
+ <path fill="#fff2ac" d="M200 157Q190 176 198 190Z"/>
+ </g>
+</defs>
+<g fill="none" stroke="#c9b5fb"><circle cx="200" cy="184" r="143" stroke-dasharray="2 5"/><circle cx="200" cy="184" r="121"/></g>
+<use xlink:href="#star" x="62" y="126"/><use xlink:href="#star" x="327" y="249"/><use xlink:href="#star" x="302" y="70"/>
+<g fill="#b69bed"><circle cx="83" cy="275" r="3"/><circle cx="339" cy="146" r="3"/><circle cx="97" cy="66" r="2"/></g>
+<g fill="url(#green)">
+<path d="M196 155Q197 271 218 328L229 328Q208 246 207 152"/>
+<path d="M221 328Q240 218 310 179Q265 220 248 294Q240 319 221 328"/>
+<path d="M216 328Q184 233 87 202C148 235 139 314 216 328"/>
+<path d="M222 328Q273 259 318 257Q283 265 265 306Q249 327 222 328"/>
+</g>
+<path fill="none" stroke="#c3d9a9" d="M215 327Q155 243 103 212M227 321Q262 223 292 198M229 327Q258 297 287 276"/>
+<use xlink:href="#petal" transform="rotate(-48 200 160)"/>
+<use xlink:href="#petal" transform="rotate(52 200 160)"/>
+<use xlink:href="#petal"/>
+<use xlink:href="#lip" transform="rotate(72 200 150) scale(1 1.15) translate(0 -20)"/>
+<use xlink:href="#lip" transform="rotate(-72 200 150) scale(1 1.15) translate(0 -20)"/>
+<use xlink:href="#lip"/>
+</svg>

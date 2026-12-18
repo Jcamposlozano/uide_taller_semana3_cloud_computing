@@ -1,0 +1,60 @@
+.panel {
+  margin: 24px 0;
+  background: white;
+  padding: 22px 26px;
+  border: 1px solid #e3e0ef;
+  border-radius: 20px;
+}
+.panel .row,
+.choices {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.panel h2 {
+  margin-right: auto;
+}
+.primary {
+  background: #5741bd;
+  color: white;
+}
+.choices {
+  margin-top: 18px;
+  align-items: end;
+  gap: 18px;
+}
+.choices label {
+  flex: 1;
+  min-width: min(100%, 245px);
+  font-size: 14px;
+}
+select {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  background: #faf9ff;
+  color: #302656;
+  font: inherit;
+  border-radius: 9px;
+  padding: 11px;
+  border: 1px solid #ddd8ed;
+}
+a {
+  color: #5942b8;
+  padding: 12px 0;
+  font-weight: 600;
+  font-size: 14px;
+}
+.metrics {
+  font-size: 14px;
+  margin-top: 14px;
+  color: #514877;
+}
+.entry,
+.output p {
+  overflow-wrap: anywhere;
+}
+button:disabled {
+  opacity: 0.55;
+}

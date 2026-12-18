@@ -1,0 +1,169 @@
+<header>
+  <nav>
+    <strong><img src="logo.svg" width="38" alt="" />Iris Lab</strong>
+    <button (click)="log.showModal()">
+      <svg viewBox="0 0 24 24">
+        <path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v6l3 2" /></svg
+      >Historial
+    </button>
+  </nav>
+</header>
+<main>
+  <h1>Laboratorio de Iris</h1>
+  <p>
+    Entrena los modelos y compara sus predicciones para Iris versicolor e Iris
+    virginica.
+  </p>
+  <div class="panel">
+    <div class="row">
+      <h2>Entrenamiento secuencial</h2>
+      <button (click)="refresh()" [disabled]="pending() || loading()">
+        Actualizar
+      </button>
+      <button
+        class="primary"
+        (click)="train()"
+        [disabled]="pending() || loading()"
+      >
+        Entrenar modelos
+      </button>
+    </div>
+    @if(notice()){
+    <p role="status">{{notice()}}</p>
+    } @if(current(); as r){
+    <div class="choices">
+      <label
+        >Ejecución · UTC
+        <select
+          [disabled]="pending() || loading()"
+          [ngModel]="r.run"
+          (ngModelChange)="selectRun($event)"
+        >
+          @for(id of runs(); track id){
+          <option [value]="id">{{id}}</option>
+          }
+        </select>
+      </label>
+      <label
+        >Modelo para predecir
+        <select
+          [disabled]="pending() || loading()"
+          [ngModel]="model()"
+          (ngModelChange)="model.set($event); clear()"
+        >
+          @for(m of r.rows; track m.model){
+          <option [value]="m.model">{{m.model}}</option>
+          }
+        </select>
+      </label>
+      <a [href]="'/runs/'+r.run+'/metrics.csv'" download>Descargar CSV ↓</a>
+    </div>
+    @for(m of r.rows; track m.model){ @if(m.model===model()){
+    <div class="metrics">
+      {{m.stage==='test'?'Prueba final · 20 muestras':'Validación · 16
+      muestras'}} &nbsp; · &nbsp; F1 {{m.f1.toFixed(3)}} &nbsp; · &nbsp;
+      Exactitud {{(100*m.accuracy).toFixed(1)}} %
+    </div>
+    } } }
+  </div>
+  <div class="grid">
+    <form #form="ngForm" (ngSubmit)="predict(form)">
+      <div class="row">
+        <h2>Medidas de la flor</h2>
+        <button
+          type="button"
+          class="reset"
+          (click)="reset(form)"
+          [disabled]="loading()"
+        >
+          <svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6" /></svg
+          >Restablecer
+        </button>
+      </div>
+      @for (group of groups; track group.name) {
+      <fieldset [disabled]="loading()">
+        <legend>
+          <span
+            ><svg viewBox="0 0 24 24">
+              @if ($first) {
+              <path d="M5 19C0 6 14 8 20 3c1 11-3 18-15 16Zm-2 2 11-10" />
+              } @else {
+              <path
+                d="M12 21C2 19 2 10 2 8q10 2 10 13 0-11 10-13c0 7-3 11-10 13ZM7 10q0-3 5-8 5 5 5 8"
+              />
+              }</svg
+            >{{ group.name }}</span
+          >
+        </legend>
+        <div class="fields">
+          @for (key of group.fields; track key) {
+          <label
+            >{{ $first ? 'Longitud' : 'Ancho' }}
+            <span class="input"
+              ><input
+                type="number"
+                step="any"
+                min="0.000001"
+                required
+                inputmode="decimal"
+                [name]="key"
+                [(ngModel)]="sample[key]"
+                (ngModelChange)="clear()"
+                #measure="ngModel"
+                [readonly]="loading()"
+              />cm</span
+            >
+            @if (measure.invalid && (measure.touched || form.submitted)) {
+            <small>Ingresa un valor positivo.</small>
+            }
+          </label>
+          }
+        </div>
+      </fieldset>
+      }
+      <button class="submit" [disabled]="loading() || pending() || !model()">
+        <svg viewBox="0 0 24 24">
+          <path
+            d="M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3ZM19 2v6m-3-3h6"
+          />
+        </svg>
+        {{ loading() ? 'Analizando…' : 'Predecir especie' }}
+      </button>
+    </form>
+    <section aria-live="polite">
+      <div class="art"><img src="iris.svg" alt="" /></div>
+      <div class="output">
+        <div class="caption">Resultado de la predicción</div>
+        @if (error()) {
+        <p role="alert">{{ error() }}</p>
+        } @else {
+        <h2 [class.success]="result()">
+          {{ result() || (loading() ? 'Consultando el modelo…' : 'Esperando
+          predicción') }}
+        </h2>
+        @if(worker()){
+        <p>{{model()}} · Worker {{worker()}}</p>
+        } }
+      </div>
+    </section>
+  </div>
+</main>
+<dialog #log aria-labelledby="history">
+  <div class="row">
+    <h2 id="history">Historial de predicciones</h2>
+    <button aria-label="Cerrar" (click)="log.close()">×</button>
+  </div>
+  @for (entry of history(); track $index) {
+  <button
+    class="entry"
+    [disabled]="loading()"
+    (click)="reset(form, entry.sample); log.close()"
+  >
+    <b>{{ entry.name }}</b> {{entry.detail}} Sépalo {{ entry.sample.sepal_length
+    }} × {{ entry.sample.sepal_width }} cm · Pétalo {{ entry.sample.petal_length
+    }} × {{ entry.sample.petal_width }} cm
+  </button>
+  } @empty {
+  <p>Aquí aparecerán las predicciones de esta sesión.</p>
+  }
+</dialog>
